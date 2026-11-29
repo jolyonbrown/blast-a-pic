@@ -2,7 +2,7 @@ import { LEVELS, TIPS } from './levels.js';
 import * as engine from './engine.js';
 import { PALETTE, buildLevel, pictureOf, newState, cloneState, place, tick, isStuck, stuckReason, canAnyFire, sidesFor, dockSide, frontTile, findTarget, lockLeft, docksFor, mergeDock, dockColor, sideRange, clamShut } from './engine.js';
 import { beadSprite, iceSprite, stoneSprite, fogSprite, clamSprite, drawTurret, drawMystery, drawLock, drawPad, roundRect, clearSpriteCache } from './render.js';
-import { sfx, unlockAudio, setMuted } from './audio.js';
+import { sfx, unlockAudio, audioCameBack, setMuted } from './audio.js';
 
 // ================================================================ save data
 
@@ -931,8 +931,19 @@ requestAnimationFrame(frame);
 
 // ================================================================ input
 
+// Sound can only be started from inside a tap, click or key press, and a phone or tablet can take
+// it away again at any moment, so every one of those wakes it. To iOS a finger going down is not
+// yet a tap but the finger lifting is, hence pointerup and touchend as well as pointerdown.
+for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) {
+  window.addEventListener(ev, () => unlockAudio(), { capture: true, passive: true });
+}
+// Back from the Home Screen, the app switcher or a locked screen. Not every route fires
+// visibilitychange, so listen for the others too.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) audioCameBack(); });
+window.addEventListener('pageshow', () => audioCameBack());
+window.addEventListener('focus', () => audioCameBack());
+
 canvas.addEventListener('pointerdown', (e) => {
-  unlockAudio();
   if (!game || game.phase !== 'play') return;
   const x = e.clientX, y = e.clientY;
   if (game.choosing >= 0) {
@@ -1014,11 +1025,10 @@ function dropTarget(c, x, y) {
   return -1;
 }
 
-$('btn-home').addEventListener('click', () => { unlockAudio(); showMenu(); });
-undoBtn.addEventListener('click', () => { unlockAudio(); doUndo(); });
-$('btn-restart').addEventListener('click', () => { unlockAudio(); restart(); });
+$('btn-home').addEventListener('click', () => showMenu());
+undoBtn.addEventListener('click', () => doUndo());
+$('btn-restart').addEventListener('click', () => restart());
 speedBtn.addEventListener('click', () => {
-  unlockAudio();
   save.speed = save.speed >= 3 ? 1 : save.speed + 1;
   persist();
   updateHud();
@@ -1077,7 +1087,6 @@ function renderMenu() {
     num.textContent = isGold(def.id) ? `🌟 Level ${def.id}` : done ? `★ Level ${def.id}` : `Level ${def.id}`;
     card.append(name, num);
     card.addEventListener('click', () => {
-      unlockAudio();
       if (unlocked) startLevel(def.id);
       else sfx.bonk();
     });
@@ -1137,7 +1146,7 @@ function showDialog({ title, text, html, art, buttons }) {
     el.type = 'button';
     el.textContent = b.label;
     if (b.primary) el.className = 'primary';
-    el.addEventListener('click', () => { unlockAudio(); b.onClick(); });
+    el.addEventListener('click', () => b.onClick());
     box.append(el);
   }
   $('dialog').classList.remove('hidden');
@@ -1203,12 +1212,11 @@ function showHelp() {
   });
 }
 
-$('howto').addEventListener('click', () => { unlockAudio(); showHelp(); });
-$('about-btn').addEventListener('click', () => { unlockAudio(); showAbout(); });
-$('about-back').addEventListener('click', () => { unlockAudio(); showMenu(); });
-$('secret').addEventListener('click', () => { unlockAudio(); sfx.sparkle(); startLevel(SECRET.id); });
+$('howto').addEventListener('click', () => showHelp());
+$('about-btn').addEventListener('click', () => showAbout());
+$('about-back').addEventListener('click', () => showMenu());
+$('secret').addEventListener('click', () => { sfx.sparkle(); startLevel(SECRET.id); });
 $('sound-menu').addEventListener('click', () => {
-  unlockAudio();
   save.muted = !save.muted;
   setMuted(save.muted);
   persist();

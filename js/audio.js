@@ -5,6 +5,46 @@ let master = null;
 let muted = false;
 const lastPlayed = {};
 
+/** iPhone or iPad (an iPad can call itself a Mac, hence the touch check). */
+const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+// Set when the app comes back from the background: the audio may need waking even if it claims
+// to be running.
+let stale = false;
+
+/** A one-sample silent sound. Some versions of iOS only open the output once something plays. */
+function blip() {
+  try {
+    const s = ctx.createBufferSource();
+    s.buffer = ctx.createBuffer(1, 1, 22050);
+    s.connect(ctx.destination);
+    s.start(0);
+  } catch { /* nothing to open */ }
+}
+
+/**
+ * Get sound flowing; when everything is already fine this does nothing.
+ *
+ * There are three ways to be silent:
+ *  - 'suspended': never started yet
+ *  - 'interrupted': iOS took the audio away (screen locked, app switched, a phone call) and did
+ *    not give it back
+ *  - 'running' but mute: after a spell in the background iOS sometimes reports running while
+ *    producing nothing; stopping and restarting from inside a tap reopens the output
+ */
+function wake() {
+  if (ctx.state !== 'running') {
+    ctx.resume().catch(() => {});
+    blip();
+  } else if (stale && IS_IOS) {
+    ctx.suspend().catch(() => {});
+    ctx.resume().catch(() => {});
+    blip();
+  }
+  stale = false;
+}
+
+/** Call from every tap, click and key press: browsers only let sound start from inside one. */
 export function unlockAudio() {
   if (!ctx) {
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -14,7 +54,14 @@ export function unlockAudio() {
     master.gain.value = 0.5;
     master.connect(ctx.destination);
   }
-  if (ctx.state === 'suspended') ctx.resume();
+  wake();
+}
+
+/** The app is back in the foreground. The next tap gives the audio a proper wake. */
+export function audioCameBack() {
+  if (!ctx) return;
+  stale = true;
+  ctx.resume().catch(() => {});
 }
 
 export function setMuted(m) {
